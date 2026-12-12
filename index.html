@@ -75,30 +75,56 @@ legend{font-size:14px;color:var(--mute);margin-bottom:6px;padding:0}
 
 <script>
 {
-const T0=-15,T1=22,WS=2,W0=0,W1=40,PAD=8,AX=40,ZOOMS=[18,22,28,36,46,58];
-let C=28;try{const z=+localStorage.getItem("winter-run-zoom");if(ZOOMS.includes(z))C=z}catch(_){}
+const T0=-15,T1=22,WS=1,W0=0,W1=35,PAD=8,AX=40,ZOOMS=[16,20,24,30,38,48];
+let C=24;try{const z=+localStorage.getItem("winter-run-zoom");if(ZOOMS.includes(z))C=z}catch(_){}
 const ITEMS={
   base:['Short sleeve','Long sleeve'],
   tee:['Short sleeve','Long sleeve'],
-  mid:['Satisfy','Vecct','Soar'],
-  outer:['Windbreaker','Saysky Jacket','Rain Jacket'],
+  mid:['Satisfy','Vecct','Soar','ON/Decathlon'],
+  outer:['Windbreaker','Saysky Jacket','Rain Jacket','Soar Winter Anorak'],
   legs:['Shorts','Tights','Long tights','Pants']
 };
 const LABEL={base:'Base layer',tee:'T-shirt',mid:'Mid layer',outer:'Outer layer',legs:'Legs'};
-const OUTC={'Windbreaker':'#3ddc84','Saysky Jacket':'#ff8a3d','Rain Jacket':'#ffc861'};
+const OUTC={'Windbreaker':'#3ddc84','Saysky Jacket':'#ff8a3d','Rain Jacket':'#5ac8fa','Soar Winter Anorak':'#ffc861'};
 const FEEL={cold:['Too cold','var(--cold)'],ok:['Just right',''],warm:['Too warm','var(--warm)']};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-const fmtDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
+const fmtDate=s=>{if(!s)return 'From Figma reference (no date)';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
 
-const SAMPLE=[
- {id:'s1',date:'2026-11-28',temp:4,wind:12,base:'Long sleeve',tee:'',mid:'',outer:'Windbreaker',legs:'Tights',feel:'ok',notes:''},
- {id:'s2',date:'2026-11-30',temp:-3,wind:8,base:'Long sleeve',tee:'',mid:'Soar',outer:'Rain Jacket',legs:'Long tights',feel:'ok',notes:''},
- {id:'s3',date:'2026-12-03',temp:9,wind:20,base:'',tee:'Short sleeve',mid:'',outer:'Windbreaker',legs:'Shorts',feel:'warm',notes:''},
- {id:'s4',date:'2026-12-06',temp:1,wind:25,base:'Long sleeve',tee:'',mid:'Vecct',outer:'Saysky Jacket',legs:'Pants',feel:'cold',notes:''},
- {id:'s5',date:'2026-12-09',temp:12,wind:6,base:'',tee:'Short sleeve',mid:'',outer:'',legs:'Shorts',feel:'ok',notes:''}
-];
-let runs=[],sample=true,db=null,col=null;
+/* runs read off the Figma reference chart. Codes: M merino long sleeve, Ms merino short sleeve,
+   S synthetic base, T t-shirt, N mid layer ON/Decathlon, V vest, O Soar vest, G Soar windbreaker,
+   Z ON windbreaker, Y Soar winter anorak, R rain jacket (teardrop) */
+const REF_TABLE={15:[[22,'S T'],[15,'R']],14:[[20,'S T']],13:[[8,'S T'],[10,'S T'],[14,'S'],[24,'S T']],12:[[13,'S'],[17,'Z']],
+11:[[17,'S'],[19,'S'],[23,'M G'],[12,'R']],10:[[5,'T'],[13,'S T'],[15,'S'],[27,'M G'],[25,'R']],9:[[6,'M T'],[7,'M T'],[16,'S T'],[21,'S T']],
+8:[[9,'M T'],[11,'M T'],[12,'S T'],[14,'S T'],[17,'S T'],[18,'R'],[19,'M G'],[21,'M G']],
+7:[[6,'M T'],[11,'S T'],[17,'M G'],[18,'M O'],[21,'M T'],[22,'M G']],
+6:[[7,'M O'],[8,'M O'],[9,'M V'],[11,'M T'],[13,'M O'],[17,'M T'],[20,'M T'],[21,'R']],
+5:[[6,'M T'],[8,'M V'],[14,'M T'],[18,'M T'],[21,'M T'],[11,'R']],
+4:[[6,'M G'],[8,'M N V'],[10,'M T'],[11,'Ms G'],[12,'M G'],[15,'M T'],[17,'Ms G']],
+3:[[5,'M N V'],[7,'M G'],[9,'M N V'],[10,'M G'],[13,'M N V'],[24,'M T G'],[29,'M N V']],
+2:[[8,'M N V'],[9,'M G'],[10,'M N V'],[11,'M G'],[24,'M N V']],
+1:[[6,'M N V'],[7,'M N V'],[8,'M G'],[10,'M G'],[13,'M N V'],[15,'M G'],[17,'M Y']],
+0:[[13,'M N V'],[16,'M N V'],[20,'M Y']],'-1':[[5,'M N V'],[7,'M N V'],[16,'M N V'],[26,'M N V']],'-2':[[8,'M N V'],[11,'M N V']],
+'-3':[[6,'M Y'],[12,'M Y T'],[13,'M N V'],[20,'M N V']],'-4':[[7,'M Y']],'-6':[[6,'M N V'],[10,'M N V']],'-7':[[6,'M Y T']],'-8':[[13,'M Y T']]};
+const REF=[];
+for(const t in REF_TABLE)for(const [w,code] of REF_TABLE[t]){
+  const c=code.split(' '),has=k=>c.includes(k),notes=[];
+  const r={id:`f${t}_${w}`,date:'',temp:+t,wind:w,base:'',tee:'',mid:'',outer:'',legs:'',feel:'ok',notes:''};
+  if(has('M')){r.base='Long sleeve';notes.push('Merino')}
+  if(has('Ms')){r.base='Short sleeve';notes.push('Merino short sleeve')}
+  if(has('S')){r.base='Long sleeve';notes.push('Synthetic base layer')}
+  if(has('T'))r.tee='Short sleeve';
+  if(has('N'))r.mid='ON/Decathlon';
+  if(has('O'))r.mid='Soar';
+  if(has('V'))notes.push('Vest');
+  if(has('G'))r.outer='Windbreaker';
+  if(has('Z')){r.outer='Windbreaker';notes.push('ON Windbreaker Zone')}
+  if(has('Y'))r.outer='Soar Winter Anorak';
+  if(has('R')){r.outer='Rain Jacket';notes.push('Only the rain jacket was marked')}
+  r.notes=notes.join(', ');
+  REF.push(r);
+}
+let runs=[],sample=false,db=null,col=null;
 
 /* ---------- marker ---------- */
 function marker(r,s){
@@ -135,14 +161,16 @@ function drawMap(){
   for(let t=T0;t<=T1;t++){a+=`<rect x="0" y="${Y(t)}" width="${AX}" height="${C}" fill="${tempColor(t)}"/>`;
     if(t%2===0)a+=`<text x="${AX-6}" y="${Y(t)+C/2+4}" font-size="11" text-anchor="end" fill="#1c1c1c" font-weight="700">${t}°</text>`}
   axis.innerHTML=a;
-  for(let w=W0;w<=W1+WS;w+=WS)s+=`<line x1="${X(w)}" x2="${X(w)}" y1="4" y2="${Y(T0)+C}" stroke="${w%10===0?'#1a1a1a':'#272727'}" stroke-width="${w%10===0?2:1}"/>`;
+  for(let w=W0;w<=W1+WS;w+=WS)s+=`<line x1="${X(w)}" x2="${X(w)}" y1="4" y2="${Y(T0)+C}" stroke="${w%5===0?'#1a1a1a':'#272727'}" stroke-width="${w%5===0?2:1}"/>`;
   for(let t=T0;t<=T1+1;t++)s+=`<line x1="${PAD}" x2="${X(W1+WS)}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t%5===0?'#1a1a1a':'#272727'}" stroke-width="${t%5===0?2:1}"/>`;
   s+=`<line x1="${PAD}" x2="${X(W1+WS)}" y1="${Y(0)}" y2="${Y(0)}" stroke="#fff" stroke-width="3"/>`;
   // windbreaker suggestion zone: wind 15+ km/h at 15° or colder
-  s+=`<rect x="${X(16)}" y="${Y(15)}" width="${X(W1+WS)-X(16)-2}" height="${Y(T0)+C-Y(15)-2}" rx="10" fill="none" stroke="#3ddc84" stroke-dasharray="10 7" stroke-width="2" opacity=".8"/>`;
+  // windbreaker zone from the Figma reference: 15+ km/h at 15° or colder, 10+ at 10° or colder, 5+ at -4° or colder
+  {const R=X(W1+WS)-2,B=Y(T0)+C-2,pts=[[X(15),Y(15)],[R,Y(15)],[R,B],[X(5),B],[X(5),Y(-4)],[X(10),Y(-4)],[X(10),Y(10)],[X(15),Y(10)]];
+   s+=`<polygon points="${pts.map(p=>p.join(',')).join(' ')}" fill="#3ddc84" fill-opacity=".04" stroke="#3ddc84" stroke-dasharray="10 7" stroke-width="2" stroke-linejoin="round" opacity=".85"/>`;}
   s+=`<text x="${X(W1+WS)-8}" y="${Y(15)+16}" font-size="12" text-anchor="end" fill="#3ddc84">Windbreaker zone</text>`;
-  for(let w=W0;w<=W1;w+=10)s+=`<text x="${X(w)+C/2}" y="${H-12}" font-size="11" text-anchor="middle" fill="#9a9a9a">${w}</text>`;
-  s+=`<text x="${X(W1+WS)}" y="${H-12}" font-size="11" text-anchor="end" fill="#9a9a9a">wind km/h</text>`;
+  for(let w=W0;w<=W1;w+=5)s+=`<text x="${X(w)+C/2}" y="${H-12}" font-size="11" text-anchor="middle" fill="#9a9a9a">${w}</text>`;
+  s+=`<text x="${PAD+4}" y="${H-26}" font-size="11" fill="#9a9a9a">wind km/h →</text>`;
   const cells={};
   for(const r of runs){const w=bin(r.wind),t=Math.max(T0,Math.min(T1,Math.round(r.temp)));(cells[w+','+t]??=[]).push(r)}
   for(const k in cells){
@@ -161,7 +189,7 @@ svg.addEventListener('keydown',e=>{const g=e.target.closest('.hit');if(g&&(e.key
 /* ---------- key + list ---------- */
 document.getElementById('key').innerHTML=[
  [{base:'Long sleeve'},'Base layer'],[{base:'Short sleeve'},'Line = short sleeve'],[{tee:'Long sleeve'},'T-shirt'],[{mid:'x'},'Mid layer'],
- [{outer:'Windbreaker'},'Windbreaker'],[{outer:'Saysky Jacket'},'Saysky Jacket'],[{outer:'Rain Jacket'},'Rain jacket'],
+ [{outer:'Windbreaker'},'Windbreaker'],[{outer:'Saysky Jacket'},'Saysky Jacket'],[{outer:'Rain Jacket'},'Rain jacket'],[{outer:'Soar Winter Anorak'},'Soar Winter Anorak'],
  [{base:'Long sleeve',legs:'Shorts'},'Shorts'],[{base:'Long sleeve',legs:'Tights'},'Tights'],[{base:'Long sleeve',legs:'Long tights'},'Long tights'],[{base:'Long sleeve',legs:'Pants'},'Pants'],
  [{base:'Long sleeve',feel:'cold'},'Felt too cold'],[{base:'Long sleeve',feel:'warm'},'Felt too warm']
 ].map(([r,l])=>`<span>${icon(r,22)}${l}</span>`).join('');
@@ -171,7 +199,7 @@ function render(){
   drawMap();
   const sorted=[...runs].sort((a,b)=>b.date.localeCompare(a.date));
   document.getElementById('list').innerHTML=sorted.map(runBtn).join('')||'<p class="note">No runs yet.</p>';
-  document.getElementById('status').textContent=sample?'These are sample runs. They disappear when you log your first real one.':`${runs.length} run${runs.length===1?'':'s'} logged`+(db?' · saved and synced':' · saved on this device only');
+  document.getElementById('status').textContent=`${runs.length} run${runs.length===1?'':'s'} logged`+(db?' · saved and synced':' · saved on this device only');
 }
 document.getElementById('list').addEventListener('click',e=>{const b=e.target.closest('.run');if(b)showDetail([runs.find(r=>r.id===b.dataset.id)])});
 
@@ -215,7 +243,7 @@ function openForm(r){
    <label class="f">Wind km/h<input id="fw" type="number" inputmode="numeric" step="1" min="0" value="${cur.wind}"></label></div>
    <label class="f">Date<input id="fd" type="date" value="${esc(cur.date)}"></label>
    <div class="hint" id="hint"></div>
-   ${chips('base',ITEMS.base,cur.base,1)}${chips('tee',ITEMS.tee,cur.tee,1)}${chips('mid',ITEMS.mid,cur.mid,1)}${chips('outer',ITEMS.outer,cur.outer,1)}${chips('legs',ITEMS.legs,cur.legs,0)}
+   ${chips('base',ITEMS.base,cur.base,1)}${chips('tee',ITEMS.tee,cur.tee,1)}${chips('mid',ITEMS.mid,cur.mid,1)}${chips('outer',ITEMS.outer,cur.outer,1)}${chips('legs',ITEMS.legs,cur.legs,1)}
    <fieldset><legend>How did it feel?</legend><div class="chips" data-k="feel">${Object.entries(FEEL).map(([v,[l]])=>`<button type="button" data-v="${v}" aria-pressed="${v===cur.feel}">${l}</button>`).join('')}</div></fieldset>
    <label class="f">Notes<textarea id="fn" rows="2">${esc(cur.notes)}</textarea></label>
    <div class="acts"><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save run</button></div>`;
@@ -243,7 +271,7 @@ function hint(){
   const t=parseFloat(document.getElementById('ft').value),w=parseFloat(document.getElementById('fw').value),h=document.getElementById('hint');
   if(!isFinite(t)||!isFinite(w)){h.textContent='';return}
   const near=runs.filter(r=>r.id!==cur.id).map(r=>({r,d:Math.abs(r.temp-t)*2+Math.abs(r.wind-w)/3+(r.feel==='ok'?0:3)})).sort((a,b)=>a.d-b.d).slice(0,2);
-  const zone=w>=15&&t<=15?'<p style="margin:0 0 6px;color:#3ddc84">Windy enough for a windbreaker.</p>':'';
+  const zone=(w>=15&&t<=15)||(w>=10&&t<=10)||(w>=5&&t<=-4)?'<p style="margin:0 0 6px;color:#3ddc84">Windy enough for a windbreaker.</p>':'';
   h.innerHTML=zone+(near.length?'<p style="margin:0;color:var(--mute)">Closest past runs</p>'+near.map(({r})=>`<div class="run">${icon(r,36)}<span><b>${r.temp}° · ${r.wind} km/h · ${esc((FEEL[r.feel]||FEEL.ok)[0])}</b><small>${outfit(r)}</small></span></div>`).join(''):'<span style="color:var(--mute)">Suggestions show up here once you have a few runs.</span>');
 }
 
@@ -276,14 +304,16 @@ async function save(r){
 }
 async function remove(id){
   runs=runs.filter(r=>r.id!==id);
-  if(!runs.length){runs=SAMPLE.slice();sample=true}
   render();
   if(col){try{await col.doc(id).delete()}catch(_){}}else saveLocal();
 }
 document.getElementById('add').addEventListener('click',()=>openForm(null));
 
 const local=loadLocal();
-if(local.length){runs=local;sample=false}else runs=SAMPLE.slice();
+runs=local;
+try{if(!localStorage.getItem('winter-run-ref-imported')){
+  const have=new Set(runs.map(r=>r.id));for(const r of REF)if(!have.has(r.id))runs.push({...r});
+  saveLocal();localStorage.setItem('winter-run-ref-imported','1')}}catch(_){if(!runs.length)runs=REF.map(r=>({...r}))}
 render();
 const mw=document.getElementById('mapwrap'),hs=document.getElementById('hs');
 mw.scrollTop=Y(12);
@@ -309,7 +339,6 @@ zbtn();
       clearTimeout(timer);
       const list=snap.docs.map(d=>d.data());
       if(list.length){runs=list.map(x=>({...x}));sample=false}
-      else if(!snap.metadata?.fromCache&&!runs.some(r=>!String(r.id).startsWith('s'))){runs=SAMPLE.slice();sample=true}
       render();
     },()=>{clearTimeout(timer)});
   }catch(_){render()}
