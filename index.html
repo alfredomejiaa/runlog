@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winter run log</title>
+<meta name="claude:search" content="A winter running outfit log. Each run is placed on a map of temperature against wind speed as a stacked square marker showing the layers worn: base layer, t-shirt or mid layer, outer layer and legwear. Tap a marker to see what was worn, or log a new run with a quick form that suggests outfits from similar past weather. Dark charcoal design with a blue to orange temperature scale.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-512.png">
+<meta name="theme-color" content="#1c1c1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1c1c1c;--panel:#262626;--cell:#2e2e2e;--line:#3a3a3a;--ink:#f2f2f2;--mute:#9a9a9a;--acc:#ff9a3c;--cold:#2f8fff;--warm:#ff6b5e;--ok:#3ddc84}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 16px 12px;max-width:1240px;margin:auto;flex-wrap:wrap}
+h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:0;font-weight:700}
+.sub{color:var(--mute);margin:4px 0 0;font-size:15px}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--panel);min-height:44px;padding:0 16px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.primary{background:var(--acc);color:#1c1c1c;border:0;font-weight:700}
+main{max-width:1240px;margin:auto;padding:0 16px 40px}
+#mapwrap{display:flex;align-items:flex-start;overflow-y:auto;overflow-x:hidden;max-height:72vh;border-radius:14px;background:#232323;border:1px solid var(--line);overscroll-behavior:contain}
+#map,#axis{display:block}#axis{flex:none}#hs{overflow-x:auto;flex:1}
+#map .hit{cursor:pointer}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 26px;color:var(--mute);font-size:14px}
+.key span{display:flex;align-items:center;gap:6px}
+h2{font-size:22px;margin:0 0 10px}
+.runs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
+.run{display:flex;gap:12px;align-items:center;text-align:start;padding:10px 12px;height:auto;background:var(--panel)}
+.run b{display:block}.run small{color:var(--mute);display:block;font-size:13px}
+.note{color:var(--mute);font-size:13px;margin:8px 0 0}
+dialog{border:0;padding:0;background:var(--panel);color:var(--ink);border-radius:18px;width:min(560px,100vw - 16px);max-height:calc(100dvh - 16px)}
+dialog::backdrop{background:#000a}
+.sheet{padding:18px;display:grid;gap:14px}
+.sheet h3{margin:0;font-size:22px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px;width:100%}
+fieldset{border:0;margin:0;padding:0}
+legend{font-size:14px;color:var(--mute);margin-bottom:6px;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:0 12px;font-size:15px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.danger{color:var(--warm)}
+.hint{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px}
+.hint .run{background:transparent;border:0;padding:6px 0;min-height:0}
+.detail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+.detail dt{color:var(--mute)}.detail dd{margin:0}
+.wx{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.wx button{min-height:36px;font-size:14px}
+@media (prefers-reduced-motion:no-preference){dialog[open]{animation:up .18s ease-out}@keyframes up{from{transform:translateY(12px);opacity:0}}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Winter run log</h1><p class="sub">What I wore, mapped by temperature and wind</p></div>
+  <button class="primary" id="add">Log a run</button>
+</header>
+<main>
+  <div id="mapwrap"><svg id="axis" aria-hidden="true"></svg><div id="hs"><svg id="map" role="img" aria-label="Runs plotted by temperature and wind"></svg></div></div>
+  <p class="note" id="status">Loading your runs…</p>
+  <div class="key" id="key"></div>
+  <h2>Recent runs</h2>
+  <div class="runs" id="list"></div>
+</main>
+
+<dialog id="dlg"><form class="sheet" id="form" method="dialog"></form></dialog>
+<dialog id="det"><div class="sheet detail" id="detail"></div></dialog>
+
+<script>
+{
+const T0=-15,T1=22,WS=2,W0=0,W1=40,C=28,PAD=8,AX=40;
+const ITEMS={
+  base:['Short sleeve','Long sleeve'],
+  tee:['Short sleeve','Long sleeve'],
+  mid:['Satisfy','Vecct','Soar'],
+  outer:['Windbreaker','Saysky Jacket','Rain Jacket'],
+  legs:['Shorts','Tights','Long tights','Pants']
+};
+const LABEL={base:'Base layer',tee:'T-shirt',mid:'Mid layer',outer:'Outer layer',legs:'Legs'};
+const OUTC={'Windbreaker':'#3ddc84','Saysky Jacket':'#ff6b5e','Rain Jacket':'#ffc94a'};
+const FEEL={cold:['Too cold','var(--cold)'],ok:['Just right',''],warm:['Too warm','var(--warm)']};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
+
+const SAMPLE=[
+ {id:'s1',date:'2026-11-28',temp:4,wind:12,base:'Long sleeve',tee:'',mid:'',outer:'Windbreaker',legs:'Tights',feel:'ok',notes:''},
+ {id:'s2',date:'2026-11-30',temp:-3,wind:8,base:'Long sleeve',tee:'',mid:'Soar',outer:'Rain Jacket',legs:'Long tights',feel:'ok',notes:''},
+ {id:'s3',date:'2026-12-03',temp:9,wind:20,base:'',tee:'Short sleeve',mid:'',outer:'Windbreaker',legs:'Shorts',feel:'warm',notes:''},
+ {id:'s4',date:'2026-12-06',temp:1,wind:25,base:'Long sleeve',tee:'',mid:'Vecct',outer:'Saysky Jacket',legs:'Pants',feel:'cold',notes:''},
+ {id:'s5',date:'2026-12-09',temp:12,wind:6,base:'',tee:'Short sleeve',mid:'',outer:'',legs:'Shorts',feel:'ok',notes:''}
+];
+let runs=[],sample=true,db=null,col=null;
+
+/* ---------- marker ---------- */
+function marker(r,s){
+  const sq=(f,fill,stroke)=>{const w=s*f,o=(s-w)/2;return `<rect x="${o}" y="${o}" width="${w}" height="${w}" rx="${s*.06}" fill="${fill}"${stroke?` stroke="${stroke}" stroke-width="${Math.max(1.5,s*.06)}"`:''}/>`};
+  let g='',top='#1c1c1c';
+  if(r.base){g+=sq(.96,'#dcdcdc');top='#1c1c1c'}
+  if(r.mid){g+=sq(.72,'#7d88d8');top='#1c1c1c'}
+  else if(r.tee){g+=sq(.72,'#a9a9a9');top='#1c1c1c'}
+  if(r.outer){g+=sq(.48,'#2a2a2a',OUTC[r.outer]||'#cfcfcf');top='#fff'}
+  if(!r.base&&!r.mid&&!r.tee&&!r.outer){g+=sq(.96,'#2a2a2a','#555');top='#fff'}
+  const c=s/2,u=s*.09;
+  if(r.legs==='Shorts')g+=`<circle cx="${c}" cy="${c}" r="${u}" fill="none" stroke="${top}" stroke-width="${Math.max(1.2,s*.035)}"/>`;
+  if(r.legs==='Tights')g+=`<circle cx="${c}" cy="${c}" r="${u}" fill="${top}"/>`;
+  if(r.legs==='Long tights')g+=`<rect x="${c-u}" y="${c-u}" width="${u*2}" height="${u*2}" fill="${top}"/>`;
+  if(r.legs==='Pants')g+=`<rect x="${c-u*1.4}" y="${c-s*.02}" width="${u*2.8}" height="${s*.04+1}" fill="${top}"/>`;
+  if(FEEL[r.feel]&&FEEL[r.feel][1])g+=`<circle cx="${s*.9}" cy="${s*.1}" r="${s*.09}" fill="${r.feel==='cold'?'#2f8fff':'#ff6b5e'}" stroke="#1c1c1c" stroke-width="1"/>`;
+  return g;
+}
+const icon=(r,s=44)=>`<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">${marker(r,s)}</svg>`;
+
+/* ---------- map ---------- */
+const svg=document.getElementById('map');
+const axis=document.getElementById('axis');
+const cols=(W1-W0)/WS+1,rows=T1-T0+1,W=PAD+cols*C+8,H=rows*C+40;
+const X=w=>PAD+(w-W0)/WS*C,Y=t=>(T1-t)*C+4,bin=w=>Math.max(W0,Math.min(W1,Math.round(w/WS)*WS));
+function tempColor(t){const k=(t-T0)/(T1-T0);const a=[47,143,255],b=[255,154,60];return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*k)).join(',')})`}
+function drawMap(){
+  svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  let a='',s='';
+  axis.setAttribute('width',AX);axis.setAttribute('height',H);
+  for(let t=T0;t<=T1;t++){a+=`<rect x="0" y="${Y(t)}" width="${AX}" height="${C}" fill="${tempColor(t)}"/>`;
+    if(t%2===0)a+=`<text x="${AX-6}" y="${Y(t)+C/2+4}" font-size="11" text-anchor="end" fill="#1c1c1c" font-weight="700">${t}°</text>`}
+  axis.innerHTML=a;
+  for(let w=W0;w<=W1+WS;w+=WS)s+=`<line x1="${X(w)}" x2="${X(w)}" y1="4" y2="${Y(T0)+C}" stroke="${w%10===0?'#4a4a4a':'#303030'}"/>`;
+  for(let t=T0;t<=T1+1;t++)s+=`<line x1="${PAD}" x2="${X(W1+WS)}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t%5===0?'#4a4a4a':'#303030'}"/>`;
+  s+=`<line x1="${PAD}" x2="${X(W1+WS)}" y1="${Y(0)}" y2="${Y(0)}" stroke="#fff" stroke-width="3"/>`;
+  // windbreaker suggestion zone: wind 15+ km/h at 15° or colder
+  s+=`<rect x="${X(16)}" y="${Y(15)}" width="${X(W1+WS)-X(16)-2}" height="${Y(T0)+C-Y(15)-2}" rx="10" fill="none" stroke="#3ddc84" stroke-dasharray="10 7" stroke-width="2" opacity=".8"/>`;
+  s+=`<text x="${X(W1+WS)-8}" y="${Y(15)+16}" font-size="12" text-anchor="end" fill="#3ddc84">Windbreaker zone</text>`;
+  for(let w=W0;w<=W1;w+=10)s+=`<text x="${X(w)+C/2}" y="${H-12}" font-size="11" text-anchor="middle" fill="#9a9a9a">${w}</text>`;
+  s+=`<text x="${X(W1+WS)}" y="${H-12}" font-size="11" text-anchor="end" fill="#9a9a9a">wind km/h</text>`;
+  const cells={};
+  for(const r of runs){const w=bin(r.wind),t=Math.max(T0,Math.min(T1,Math.round(r.temp)));(cells[w+','+t]??=[]).push(r)}
+  for(const k in cells){
+    const [w,t]=k.split(',').map(Number),list=cells[k].sort((a,b)=>b.date.localeCompare(a.date)),m=C-4;
+    s+=`<g class="hit" data-k="${k}" tabindex="0" role="button" aria-label="${list.length} run(s) at ${t}° and ${w} km/h" transform="translate(${X(w)+2},${Y(t)+2})">${marker(list[0],m)}`;
+    if(list.length>1)s+=`<circle cx="${m-2}" cy="${m-2}" r="8" fill="#ff9a3c"/><text x="${m-2}" y="${m+2}" font-size="10" font-weight="700" text-anchor="middle" fill="#1c1c1c">${list.length}</text>`;
+    s+='</g>';
+  }
+  svg.innerHTML=s;
+  svg._cells=cells;
+}
+function openCell(k){const list=svg._cells[k];if(list)showDetail(list)}
+svg.addEventListener('click',e=>{const g=e.target.closest('.hit');if(g)openCell(g.dataset.k)});
+svg.addEventListener('keydown',e=>{const g=e.target.closest('.hit');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openCell(g.dataset.k)}});
+
+/* ---------- key + list ---------- */
+document.getElementById('key').innerHTML=[
+ [{base:'x'},'Base layer (big square)'],[{tee:'x'},'T-shirt'],[{mid:'x'},'Mid layer'],
+ [{outer:'Windbreaker'},'Windbreaker'],[{outer:'Saysky Jacket'},'Saysky Jacket'],[{outer:'Rain Jacket'},'Rain jacket'],
+ [{base:'x',legs:'Shorts'},'Shorts'],[{base:'x',legs:'Tights'},'Tights'],[{base:'x',legs:'Long tights'},'Long tights'],[{base:'x',legs:'Pants'},'Pants'],
+ [{base:'x',feel:'cold'},'Felt too cold'],[{base:'x',feel:'warm'},'Felt too warm']
+].map(([r,l])=>`<span>${icon(r,22)}${l}</span>`).join('');
+const outfit=r=>[r.base&&'Base '+r.base.toLowerCase(),r.tee&&'T-shirt '+r.tee.toLowerCase(),r.mid,r.outer,r.legs].filter(Boolean).map(esc).join(' · ')||'Nothing logged';
+const runBtn=r=>`<button class="run" data-id="${esc(r.id)}">${icon(r)}<span><b>${r.temp}° · ${r.wind} km/h</b><small>${esc(fmtDate(r.date))}</small><small>${outfit(r)}</small></span></button>`;
+function render(){
+  drawMap();
+  const sorted=[...runs].sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('list').innerHTML=sorted.map(runBtn).join('')||'<p class="note">No runs yet.</p>';
+  document.getElementById('status').textContent=sample?'These are sample runs. They disappear when you log your first real one.':`${runs.length} run${runs.length===1?'':'s'} logged`+(db?' · saved and synced':' · saved on this device only');
+}
+document.getElementById('list').addEventListener('click',e=>{const b=e.target.closest('.run');if(b)showDetail([runs.find(r=>r.id===b.dataset.id)])});
+
+/* ---------- detail ---------- */
+const det=document.getElementById('det'),detail=document.getElementById('detail');
+function showDetail(list){
+  detail.innerHTML=`<h3>${list[0].temp}° · ${list[0].wind} km/h</h3>`+list.map(r=>`
+   <div style="display:flex;gap:14px;align-items:flex-start">${icon(r,72)}
+   <dl><dt>Date</dt><dd>${esc(fmtDate(r.date))}</dd>
+   ${['base','tee','mid','outer','legs'].map(k=>r[k]?`<dt>${LABEL[k]}</dt><dd>${esc(r[k])}</dd>`:'').join('')}
+   <dt>Felt</dt><dd>${esc((FEEL[r.feel]||FEEL.ok)[0])}</dd>
+   ${r.notes?`<dt>Notes</dt><dd>${esc(r.notes)}</dd>`:''}</dl></div>
+   ${sample?'':`<div class="acts"><button data-edit="${esc(r.id)}">Edit</button><button class="danger" data-del="${esc(r.id)}">Delete</button></div>`}`).join('<hr style="border:0;border-top:1px solid #3a3a3a;width:100%">')+
+   `<div class="acts"><button data-close>Close</button></div>`;
+  det.showModal();
+}
+detail.addEventListener('click',async e=>{
+  const t=e.target;
+  if(t.dataset.close!==undefined)det.close();
+  if(t.dataset.edit){det.close();openForm(runs.find(r=>r.id===t.dataset.edit))}
+  if(t.dataset.del){
+    if(t.textContent!=='Tap again to delete'){t.textContent='Tap again to delete';return}
+    await remove(t.dataset.del);det.close();
+  }
+});
+det.addEventListener('click',e=>{if(e.target===det)det.close()});
+
+/* ---------- form ---------- */
+const dlg=document.getElementById('dlg'),form=document.getElementById('form');
+let cur=null;
+function chips(k,opts,val,none){
+  return `<fieldset><legend>${LABEL[k]}</legend><div class="chips" data-k="${k}">`+
+   (none?[['','None'],...opts.map(o=>[o,o])]:opts.map(o=>[o,o])).map(([v,l])=>`<button type="button" data-v="${esc(v)}" aria-pressed="${v===val}">${esc(l)}</button>`).join('')+`</div></fieldset>`;
+}
+function openForm(r){
+  const last=[...runs].sort((a,b)=>b.date.localeCompare(a.date))[0];
+  cur=r?{...r}:{id:'',date:today(),temp:last&&!sample?last.temp:3,wind:last&&!sample?last.wind:10,base:'Long sleeve',tee:'',mid:'',outer:'',legs:'Tights',feel:'ok',notes:''};
+  form.innerHTML=`<h3>${r?'Edit run':'Log a run'}</h3>
+   <div class="wx" id="wx"></div>
+   <div class="row"><label class="f">Temperature °C<input id="ft" type="number" inputmode="decimal" step="1" value="${cur.temp}"></label>
+   <label class="f">Wind km/h<input id="fw" type="number" inputmode="numeric" step="1" min="0" value="${cur.wind}"></label></div>
+   <label class="f">Date<input id="fd" type="date" value="${esc(cur.date)}"></label>
+   <div class="hint" id="hint"></div>
+   ${chips('base',ITEMS.base,cur.base,1)}${chips('tee',ITEMS.tee,cur.tee,1)}${chips('mid',ITEMS.mid,cur.mid,1)}${chips('outer',ITEMS.outer,cur.outer,1)}${chips('legs',ITEMS.legs,cur.legs,0)}
+   <fieldset><legend>How did it feel?</legend><div class="chips" data-k="feel">${Object.entries(FEEL).map(([v,[l]])=>`<button type="button" data-v="${v}" aria-pressed="${v===cur.feel}">${l}</button>`).join('')}</div></fieldset>
+   <label class="f">Notes<textarea id="fn" rows="2">${esc(cur.notes)}</textarea></label>
+   <div class="acts"><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save run</button></div>`;
+  dlg.showModal();hint();
+  if(!r)weather();else document.getElementById('wx').textContent='';
+}
+form.addEventListener('click',e=>{
+  const b=e.target.closest('.chips button');
+  if(b){const k=b.parentElement.dataset.k;cur[k]=b.dataset.v;for(const x of b.parentElement.children)x.setAttribute('aria-pressed',x===b)}
+  if(e.target.id==='cancel')dlg.close();
+  if(e.target.id==='wxbtn')weather();
+});
+form.addEventListener('input',e=>{if(e.target.id==='ft'||e.target.id==='fw')hint()});
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const t=parseFloat(document.getElementById('ft').value),w=parseFloat(document.getElementById('fw').value);
+  if(!isFinite(t)||!isFinite(w)){document.getElementById('ft').focus();return}
+  Object.assign(cur,{temp:Math.round(t),wind:Math.round(w),date:document.getElementById('fd').value||today(),notes:document.getElementById('fn').value.trim()});
+  if(!cur.id)cur.id='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  await save(cur);dlg.close();
+});
+
+/* suggestions from past runs at similar weather */
+function hint(){
+  const t=parseFloat(document.getElementById('ft').value),w=parseFloat(document.getElementById('fw').value),h=document.getElementById('hint');
+  if(!isFinite(t)||!isFinite(w)){h.textContent='';return}
+  const near=runs.filter(r=>r.id!==cur.id).map(r=>({r,d:Math.abs(r.temp-t)*2+Math.abs(r.wind-w)/3+(r.feel==='ok'?0:3)})).sort((a,b)=>a.d-b.d).slice(0,2);
+  const zone=w>=15&&t<=15?'<p style="margin:0 0 6px;color:#3ddc84">Windy enough for a windbreaker.</p>':'';
+  h.innerHTML=zone+(near.length?'<p style="margin:0;color:var(--mute)">Closest past runs</p>'+near.map(({r})=>`<div class="run">${icon(r,36)}<span><b>${r.temp}° · ${r.wind} km/h · ${esc((FEEL[r.feel]||FEEL.ok)[0])}</b><small>${outfit(r)}</small></span></div>`).join(''):'<span style="color:var(--mute)">Suggestions show up here once you have a few runs.</span>');
+}
+
+/* weather: works where the page may reach the internet; otherwise type it in */
+async function weather(){
+  const wx=document.getElementById('wx');if(!wx)return;
+  wx.textContent='Getting current weather…';
+  try{
+    if(!navigator.geolocation)throw 0;
+    const pos=await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{timeout:8000,maximumAge:600000}));
+    const {latitude:la,longitude:lo}=pos.coords;
+    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(3)}&longitude=${lo.toFixed(3)}&current=temperature_2m,wind_speed_10m&wind_speed_unit=kmh`);
+    const j=await res.json();
+    document.getElementById('ft').value=Math.round(j.current.temperature_2m);
+    document.getElementById('fw').value=Math.round(j.current.wind_speed_10m);
+    wx.innerHTML='Filled in from the current weather where you are. <button type="button" id="wxbtn">Refresh</button>';hint();
+  }catch(_){wx.innerHTML='Couldn\'t get the weather (is location allowed?). Type it in, or <button type="button" id="wxbtn">try again</button>'}
+}
+
+/* ---------- storage ---------- */
+const LS='winter-run-log';
+function loadLocal(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(_){return[]}}
+function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(runs))}catch(_){}}
+async function save(r){
+  if(sample){runs=[];sample=false}
+  const i=runs.findIndex(x=>x.id===r.id);if(i>=0)runs[i]={...r};else runs.push({...r});
+  render();
+  if(col){try{await col.doc(r.id).set({...r})}catch(e){document.getElementById('status').textContent='Could not save to sync. Check your connection and try again.'}}
+  else saveLocal();
+}
+async function remove(id){
+  runs=runs.filter(r=>r.id!==id);
+  if(!runs.length){runs=SAMPLE.slice();sample=true}
+  render();
+  if(col){try{await col.doc(id).delete()}catch(_){}}else saveLocal();
+}
+document.getElementById('add').addEventListener('click',()=>openForm(null));
+
+const local=loadLocal();
+if(local.length){runs=local;sample=false}else runs=SAMPLE.slice();
+render();
+document.getElementById('mapwrap').scrollTop=Y(12);
+
+(async()=>{
+  try{
+    if(!window.claude?.use)throw 0;
+    const timer=setTimeout(()=>{if(!db)document.getElementById('status').textContent+=' (sync not reachable right now)'},10000);
+    db=await claude.use('db');
+    if(!db){clearTimeout(timer);render();return}
+    col=db.collection('runs');
+    col.onSnapshot(snap=>{
+      clearTimeout(timer);
+      const list=snap.docs.map(d=>d.data());
+      if(list.length){runs=list.map(x=>({...x}));sample=false}
+      else if(!snap.metadata?.fromCache&&!runs.some(r=>!String(r.id).startsWith('s'))){runs=SAMPLE.slice();sample=true}
+      render();
+    },()=>{clearTimeout(timer)});
+  }catch(_){render()}
+})();
+}
+</script>
+</body>
+</html>
