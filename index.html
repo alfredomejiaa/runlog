@@ -8,12 +8,12 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-512.png">
-<meta name="theme-color" content="#1c1c1c">
+<meta name="theme-color" content="#232323">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#1c1c1c;--panel:#262626;--cell:#2e2e2e;--line:#3a3a3a;--ink:#f2f2f2;--mute:#9a9a9a;--acc:#ff9a3c;--cold:#2f8fff;--warm:#ff6b5e;--ok:#3ddc84}
+:root{color-scheme:dark;--bg:#232323;--panel:#2e2e2e;--cell:#303030;--line:#3d3d3d;--ink:#f2f2f2;--mute:#a0a0a0;--acc:#ffc861;--cold:#0a84ff;--warm:#ff8a3d;--ok:#3ddc84}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 16px 12px;max-width:1240px;margin:auto;flex-wrap:wrap}
@@ -21,10 +21,10 @@ h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:0;font-weight:700}
 .sub{color:var(--mute);margin:4px 0 0;font-size:15px}
 button{font:inherit;color:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--panel);min-height:44px;padding:0 16px}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.primary{background:var(--acc);color:#1c1c1c;border:0;font-weight:700}
+.primary{background:var(--acc);color:#1a1a1a;border:0;font-weight:700}
 main{max-width:1240px;margin:auto;padding:0 16px 40px}
-#mapwrap{display:flex;align-items:flex-start;overflow-y:auto;overflow-x:hidden;max-height:72vh;border-radius:14px;background:#232323;border:1px solid var(--line);overscroll-behavior:contain}
-#map,#axis{display:block}#axis{flex:none}#hs{overflow-x:auto;flex:1}
+#mapwrap{display:flex;align-items:flex-start;overflow-y:auto;overflow-x:hidden;max-height:72vh;border-radius:14px;background:#303030;border:1px solid var(--line);overscroll-behavior:contain}
+#map,#axis{display:block}.zoom{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:8px;color:var(--mute);font-size:14px}.zoom button{width:44px;padding:0;font-size:22px;line-height:1}.zoom button:disabled{opacity:.35}#axis{flex:none}#hs{overflow-x:auto;flex:1}
 #map .hit{cursor:pointer}
 .key{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 26px;color:var(--mute);font-size:14px}
 .key span{display:flex;align-items:center;gap:6px}
@@ -62,6 +62,7 @@ legend{font-size:14px;color:var(--mute);margin-bottom:6px;padding:0}
   <button class="primary" id="add">Log a run</button>
 </header>
 <main>
+  <div class="zoom"><span>Map size</span><button id="zout" aria-label="Smaller squares">−</button><button id="zin" aria-label="Bigger squares">+</button></div>
   <div id="mapwrap"><svg id="axis" aria-hidden="true"></svg><div id="hs"><svg id="map" role="img" aria-label="Runs plotted by temperature and wind"></svg></div></div>
   <p class="note" id="status">Loading your runs…</p>
   <div class="key" id="key"></div>
@@ -74,7 +75,8 @@ legend{font-size:14px;color:var(--mute);margin-bottom:6px;padding:0}
 
 <script>
 {
-const T0=-15,T1=22,WS=2,W0=0,W1=40,C=28,PAD=8,AX=40;
+const T0=-15,T1=22,WS=2,W0=0,W1=40,PAD=8,AX=40,ZOOMS=[18,22,28,36,46,58];
+let C=28;try{const z=+localStorage.getItem("winter-run-zoom");if(ZOOMS.includes(z))C=z}catch(_){}
 const ITEMS={
   base:['Short sleeve','Long sleeve'],
   tee:['Short sleeve','Long sleeve'],
@@ -83,7 +85,7 @@ const ITEMS={
   legs:['Shorts','Tights','Long tights','Pants']
 };
 const LABEL={base:'Base layer',tee:'T-shirt',mid:'Mid layer',outer:'Outer layer',legs:'Legs'};
-const OUTC={'Windbreaker':'#3ddc84','Saysky Jacket':'#ff6b5e','Rain Jacket':'#ffc94a'};
+const OUTC={'Windbreaker':'#3ddc84','Saysky Jacket':'#ff8a3d','Rain Jacket':'#ffc861'};
 const FEEL={cold:['Too cold','var(--cold)'],ok:['Just right',''],warm:['Too warm','var(--warm)']};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -100,19 +102,21 @@ let runs=[],sample=true,db=null,col=null;
 
 /* ---------- marker ---------- */
 function marker(r,s){
-  const sq=(f,fill,stroke)=>{const w=s*f,o=(s-w)/2;return `<rect x="${o}" y="${o}" width="${w}" height="${w}" rx="${s*.06}" fill="${fill}"${stroke?` stroke="${stroke}" stroke-width="${Math.max(1.5,s*.06)}"`:''}/>`};
-  let g='',top='#1c1c1c';
-  if(r.base){g+=sq(.96,'#dcdcdc');top='#1c1c1c'}
-  if(r.mid){g+=sq(.72,'#7d88d8');top='#1c1c1c'}
-  else if(r.tee){g+=sq(.72,'#a9a9a9');top='#1c1c1c'}
-  if(r.outer){g+=sq(.48,'#2a2a2a',OUTC[r.outer]||'#cfcfcf');top='#fff'}
-  if(!r.base&&!r.mid&&!r.tee&&!r.outer){g+=sq(.96,'#2a2a2a','#555');top='#fff'}
-  const c=s/2,u=s*.09;
+  const sw=Math.max(1.5,s*.07);
+  const sq=(f,fill,stroke)=>{const w=s*f,o=(s-w)/2;return `<rect x="${o}" y="${o}" width="${w}" height="${w}" fill="${fill}"${stroke?` stroke="${stroke}" stroke-width="${sw}"`:''}/>`};
+  const line=(f,col)=>{const w=s*f,o=(s-w)/2;return `<rect x="${o}" y="${s*.3}" width="${w}" height="${Math.max(1,s*.03)}" fill="${col}"/>`};
+  let g='';
+  if(r.base){g+=sq(.96,'#161616','#4a4a4a');if(r.base==='Short sleeve')g+=line(.96,'#8a8a8a')}
+  if(r.mid)g+=sq(.7,'#22307a');
+  else if(r.tee){g+=sq(.7,'#e06666');if(r.tee==='Short sleeve')g+=line(.7,'#7a2a2a')}
+  if(r.outer)g+=sq(.46,'#1a1a1a',OUTC[r.outer]||'#cfcfcf');
+  if(!r.base&&!r.mid&&!r.tee&&!r.outer)g+=sq(.96,'#262626','#555');
+  const c=s/2,u=s*.09,top='#e6e6e6';
   if(r.legs==='Shorts')g+=`<circle cx="${c}" cy="${c}" r="${u}" fill="none" stroke="${top}" stroke-width="${Math.max(1.2,s*.035)}"/>`;
   if(r.legs==='Tights')g+=`<circle cx="${c}" cy="${c}" r="${u}" fill="${top}"/>`;
   if(r.legs==='Long tights')g+=`<rect x="${c-u}" y="${c-u}" width="${u*2}" height="${u*2}" fill="${top}"/>`;
   if(r.legs==='Pants')g+=`<rect x="${c-u*1.4}" y="${c-s*.02}" width="${u*2.8}" height="${s*.04+1}" fill="${top}"/>`;
-  if(FEEL[r.feel]&&FEEL[r.feel][1])g+=`<circle cx="${s*.9}" cy="${s*.1}" r="${s*.09}" fill="${r.feel==='cold'?'#2f8fff':'#ff6b5e'}" stroke="#1c1c1c" stroke-width="1"/>`;
+  if(FEEL[r.feel]&&FEEL[r.feel][1])g+=`<circle cx="${s*.88}" cy="${s*.12}" r="${s*.1}" fill="${r.feel==='cold'?'#0a84ff':'#ff8a3d'}" stroke="#161616" stroke-width="1"/>`;
   return g;
 }
 const icon=(r,s=44)=>`<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true">${marker(r,s)}</svg>`;
@@ -120,18 +124,19 @@ const icon=(r,s=44)=>`<svg width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" ar
 /* ---------- map ---------- */
 const svg=document.getElementById('map');
 const axis=document.getElementById('axis');
-const cols=(W1-W0)/WS+1,rows=T1-T0+1,W=PAD+cols*C+8,H=rows*C+40;
+const cols=(W1-W0)/WS+1,rows=T1-T0+1;let W,H;
 const X=w=>PAD+(w-W0)/WS*C,Y=t=>(T1-t)*C+4,bin=w=>Math.max(W0,Math.min(W1,Math.round(w/WS)*WS));
-function tempColor(t){const k=(t-T0)/(T1-T0);const a=[47,143,255],b=[255,154,60];return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*k)).join(',')})`}
+function tempColor(t){const k=(t-T0)/(T1-T0);const a=[10,132,255],b=[255,200,97];return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*k)).join(',')})`}
 function drawMap(){
+  W=PAD+cols*C+8;H=rows*C+40;
   svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   let a='',s='';
   axis.setAttribute('width',AX);axis.setAttribute('height',H);
   for(let t=T0;t<=T1;t++){a+=`<rect x="0" y="${Y(t)}" width="${AX}" height="${C}" fill="${tempColor(t)}"/>`;
     if(t%2===0)a+=`<text x="${AX-6}" y="${Y(t)+C/2+4}" font-size="11" text-anchor="end" fill="#1c1c1c" font-weight="700">${t}°</text>`}
   axis.innerHTML=a;
-  for(let w=W0;w<=W1+WS;w+=WS)s+=`<line x1="${X(w)}" x2="${X(w)}" y1="4" y2="${Y(T0)+C}" stroke="${w%10===0?'#4a4a4a':'#303030'}"/>`;
-  for(let t=T0;t<=T1+1;t++)s+=`<line x1="${PAD}" x2="${X(W1+WS)}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t%5===0?'#4a4a4a':'#303030'}"/>`;
+  for(let w=W0;w<=W1+WS;w+=WS)s+=`<line x1="${X(w)}" x2="${X(w)}" y1="4" y2="${Y(T0)+C}" stroke="${w%10===0?'#1a1a1a':'#272727'}" stroke-width="${w%10===0?2:1}"/>`;
+  for(let t=T0;t<=T1+1;t++)s+=`<line x1="${PAD}" x2="${X(W1+WS)}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t%5===0?'#1a1a1a':'#272727'}" stroke-width="${t%5===0?2:1}"/>`;
   s+=`<line x1="${PAD}" x2="${X(W1+WS)}" y1="${Y(0)}" y2="${Y(0)}" stroke="#fff" stroke-width="3"/>`;
   // windbreaker suggestion zone: wind 15+ km/h at 15° or colder
   s+=`<rect x="${X(16)}" y="${Y(15)}" width="${X(W1+WS)-X(16)-2}" height="${Y(T0)+C-Y(15)-2}" rx="10" fill="none" stroke="#3ddc84" stroke-dasharray="10 7" stroke-width="2" opacity=".8"/>`;
@@ -143,7 +148,7 @@ function drawMap(){
   for(const k in cells){
     const [w,t]=k.split(',').map(Number),list=cells[k].sort((a,b)=>b.date.localeCompare(a.date)),m=C-4;
     s+=`<g class="hit" data-k="${k}" tabindex="0" role="button" aria-label="${list.length} run(s) at ${t}° and ${w} km/h" transform="translate(${X(w)+2},${Y(t)+2})">${marker(list[0],m)}`;
-    if(list.length>1)s+=`<circle cx="${m-2}" cy="${m-2}" r="8" fill="#ff9a3c"/><text x="${m-2}" y="${m+2}" font-size="10" font-weight="700" text-anchor="middle" fill="#1c1c1c">${list.length}</text>`;
+    if(list.length>1)s+=`<circle cx="${m-2}" cy="${m-2}" r="8" fill="#f2f2f2"/><text x="${m-2}" y="${m+2}" font-size="10" font-weight="700" text-anchor="middle" fill="#1c1c1c">${list.length}</text>`;
     s+='</g>';
   }
   svg.innerHTML=s;
@@ -155,10 +160,10 @@ svg.addEventListener('keydown',e=>{const g=e.target.closest('.hit');if(g&&(e.key
 
 /* ---------- key + list ---------- */
 document.getElementById('key').innerHTML=[
- [{base:'x'},'Base layer (big square)'],[{tee:'x'},'T-shirt'],[{mid:'x'},'Mid layer'],
+ [{base:'Long sleeve'},'Base layer'],[{base:'Short sleeve'},'Line = short sleeve'],[{tee:'Long sleeve'},'T-shirt'],[{mid:'x'},'Mid layer'],
  [{outer:'Windbreaker'},'Windbreaker'],[{outer:'Saysky Jacket'},'Saysky Jacket'],[{outer:'Rain Jacket'},'Rain jacket'],
- [{base:'x',legs:'Shorts'},'Shorts'],[{base:'x',legs:'Tights'},'Tights'],[{base:'x',legs:'Long tights'},'Long tights'],[{base:'x',legs:'Pants'},'Pants'],
- [{base:'x',feel:'cold'},'Felt too cold'],[{base:'x',feel:'warm'},'Felt too warm']
+ [{base:'Long sleeve',legs:'Shorts'},'Shorts'],[{base:'Long sleeve',legs:'Tights'},'Tights'],[{base:'Long sleeve',legs:'Long tights'},'Long tights'],[{base:'Long sleeve',legs:'Pants'},'Pants'],
+ [{base:'Long sleeve',feel:'cold'},'Felt too cold'],[{base:'Long sleeve',feel:'warm'},'Felt too warm']
 ].map(([r,l])=>`<span>${icon(r,22)}${l}</span>`).join('');
 const outfit=r=>[r.base&&'Base '+r.base.toLowerCase(),r.tee&&'T-shirt '+r.tee.toLowerCase(),r.mid,r.outer,r.legs].filter(Boolean).map(esc).join(' · ')||'Nothing logged';
 const runBtn=r=>`<button class="run" data-id="${esc(r.id)}">${icon(r)}<span><b>${r.temp}° · ${r.wind} km/h</b><small>${esc(fmtDate(r.date))}</small><small>${outfit(r)}</small></span></button>`;
@@ -280,7 +285,18 @@ document.getElementById('add').addEventListener('click',()=>openForm(null));
 const local=loadLocal();
 if(local.length){runs=local;sample=false}else runs=SAMPLE.slice();
 render();
-document.getElementById('mapwrap').scrollTop=Y(12);
+const mw=document.getElementById('mapwrap'),hs=document.getElementById('hs');
+mw.scrollTop=Y(12);
+function zoom(d){
+  const i=ZOOMS.indexOf(C)+d;if(i<0||i>=ZOOMS.length)return;
+  const cy=(mw.scrollTop+mw.clientHeight/2)/C,cx=(hs.scrollLeft+hs.clientWidth/2)/C;
+  C=ZOOMS[i];try{localStorage.setItem('winter-run-zoom',C)}catch(_){}
+  drawMap();mw.scrollTop=cy*C-mw.clientHeight/2;hs.scrollLeft=cx*C-hs.clientWidth/2;zbtn();
+}
+function zbtn(){document.getElementById('zin').disabled=C===ZOOMS.at(-1);document.getElementById('zout').disabled=C===ZOOMS[0]}
+document.getElementById('zin').addEventListener('click',()=>zoom(1));
+document.getElementById('zout').addEventListener('click',()=>zoom(-1));
+zbtn();
 
 (async()=>{
   try{
